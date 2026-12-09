@@ -1,0 +1,135 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Week 1 Foundation Stack for Topic #730: Appointment Scheduling with Conflict Detection and iCal Export.
+  Complies with AWS Learner Lab constraints: us-east-1/us-west-2 only, uses existing LabRole (no IAM role creation),
+  On-Demand DynamoDB, S3 Static Website Hosting, SNS Topic, all tagged with Project and Owner.
+
+Parameters:
+  ProjectTag:
+    Type: String
+    Default: AppointmentScheduling
+    Description: Project tag value for Cost Explorer and resource grouping.
+  OwnerTag:
+    Type: String
+    Default: 24110342-24110240
+    Description: Owner tag value (Student IDs).
+  EnvironmentTag:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+  LabRoleArn:
+    Type: String
+    Default: ""
+    Description: Optional ARN of existing AWS Learner Lab LabRole (for Week 2 Lambda/EventBridge).
+
+Resources:
+  # 1. Amazon S3 Bucket for Weekly Calendar UI (Static Website Hosting)
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "appointment-ui-${AWS::AccountId}-${AWS::Region}"
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        BlockPublicPolicy: false
+        IgnorePublicAcls: false
+        RestrictPublicBuckets: false
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PublicReadForStaticWebsite
+            Effect: Allow
+            Principal: "*"
+            Action: "s3:GetObject"
+            Resource: !Sub "${FrontendBucket.Arn}/*"
+
+  # 2. Amazon DynamoDB Table with Conditional Write Key Design + 2 GSIs
+  AppointmentsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: Appointments
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: bookingId
+          AttributeType: S
+        - AttributeName: userEmail
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: bookingId-index
+          KeySchema:
+            - AttributeName: bookingId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+        - IndexName: userEmail-index
+          KeySchema:
+            - AttributeName: userEmail
+              KeyType: HASH
+            - AttributeName: SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  # 3. Amazon SNS Topic for Booking Confirmations & EventBridge Reminders
+  AppointmentRemindersTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: AppointmentReminders
+      DisplayName: AppointmentReminders
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+Outputs:
+  FrontendBucketName:
+    Description: S3 bucket name hosting Weekly Calendar UI
+    Value: !Ref FrontendBucket
+  FrontendWebsiteURL:
+    Description: Public HTTP URL for S3 Static Website Hosting
+    Value: !GetAtt FrontendBucket.WebsiteURL
+  AppointmentsTableName:
+    Description: DynamoDB table name
+    Value: !Ref AppointmentsTable
+  AppointmentRemindersTopicArn:
+    Description: SNS Topic ARN for booking notifications and reminders
+    Value: !Ref AppointmentRemindersTopic

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Appointment Scheduling — Weekly Calendar UI (Phase 1)</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --ink: #1e293b;
+      --muted: #64748b;
+      --accent: #0f766e;
+      --accent-soft: #ccfbf1;
+      --booked: #fee2e2;
+      --booked-ink: #991b1b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--ink); }
+    header {
+      background: #0f172a; color: #fff; padding: 18px 28px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    header .meta { font-size: 13px; color: #cbd5e1; }
+    main { max-width: 1120px; margin: 24px auto; padding: 0 18px; }
+    .toolbar {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px 18px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    .toolbar .group { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    select, input, button {
+      padding: 8px 12px; border-radius: 7px; border: 1px solid var(--border); font-size: 14px;
+    }
+    button.primary { background: var(--accent); color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button.secondary { background: #fff; color: var(--ink); cursor: pointer; }
+    .banner {
+      background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
+      padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 16px;
+    }
+    .grid-wrap {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; min-width: 780px; }
+    th, td { border: 1px solid var(--border); padding: 10px; text-align: center; font-size: 13px; }
+    th { background: #f8fafc; font-weight: 600; }
+    td.time-col { font-weight: 600; color: var(--muted); background: #f8fafc; width: 110px; }
+    .slot {
+      display: block; width: 100%; padding: 8px 6px; border-radius: 6px;
+      border: 1px dashed var(--border); background: #fff; color: var(--accent); cursor: pointer;
+    }
+    .slot:hover { background: var(--accent-soft); border-color: var(--accent); }
+    .slot.booked {
+      background: var(--booked); color: var(--booked-ink); border: 1px solid #fca5a5; font-weight: 600;
+    }
+    footer { text-align: center; color: var(--muted); font-size: 12px; margin: 24px 0 36px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Appointment Scheduling — Weekly Calendar UI</h1>
+      <div class="meta">Đề tài #730 · Serverless AWS (S3 · API Gateway · Lambda · DynamoDB · EventBridge · SNS)</div>
+    </div>
+    <div class="meta">Nhóm: 24110342 &amp; 24110240 · Region: us-east-1</div>
+  </header>
+
+  <main>
+    <div class="banner">
+      <strong>Trạng thái Tuần 1 (Foundation):</strong> Giao diện khung Weekly Calendar đã triển khai trên Amazon S3 Static Website Hosting. Các API đặt lịch (<code>POST /bookings</code>), hủy lịch (<code>DELETE /bookings/{id}</code>) và xuất lịch (<code>GET /calendar.ics</code>) sẽ được kết nối với API Gateway + Lambda ở Tuần 2.
+    </div>
+
+    <div class="toolbar">
+      <div class="group">
+        <label for="resourceSelect"><strong>Tài nguyên:</strong></label>
+        <select id="resourceSelect">
+          <option value="ROOM-A101">Phòng họp A101 (ROOM-A101)</option>
+          <option value="ROOM-B204">Phòng Lab B204 (ROOM-B204)</option>
+          <option value="CONSULT-01">Lịch tư vấn GVHD (CONSULT-01)</option>
+        </select>
+        <label for="weekInput"><strong>Tuần bắt đầu:</strong></label>
+        <input type="date" id="weekInput" value="2026-12-14" />
+      </div>
+      <div class="group">
+        <button class="secondary" onclick="alert('Endpoint GET /calendar.ics sẽ kết nối ở Tuần 2.')">Xuất iCal (.ics)</button>
+        <button class="primary" onclick="alert('Form POST /bookings sẽ kết nối API Gateway ở Tuần 2.')">+ Đặt lịch mới</button>
+      </div>
+    </div>
+
+    <div class="grid-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Khung giờ</th>
+            <th>Thứ 2 (14/12)</th>
+            <th>Thứ 3 (15/12)</th>
+            <th>Thứ 4 (16/12)</th>
+            <th>Thứ 5 (17/12)</th>
+            <th>Thứ 6 (18/12)</th>
+          </tr>
+        </thead>
+        <tbody id="calendarBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <footer>
+    HCMUTE · Cloud Computing HK1 2026–2027 · Hosted on Amazon S3 (Tag: Project=AppointmentScheduling)
+  </footer>
+
+  <script>
+    const slots = ["08:00 - 09:00", "09:00 - 10:00", "10:00 - 11:00", "13:00 - 14:00", "14:00 - 15:00", "15:00 - 16:00"];
+    const sampleBooked = { "1-1": "Họp nhóm Cloud (SV 24110240)", "3-3": "Tư vấn đồ án (SV 24110342)" };
+    const tbody = document.getElementById("calendarBody");
+    slots.forEach((time, r) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td class="time-col">${time}</td>`;
+      for (let d = 0; d < 5; d++) {
+        const key = `${r}-${d}`;
+        const booked = sampleBooked[key];
+        const td = document.createElement("td");
+        td.innerHTML = booked
+          ? `<span class="slot booked">${booked}</span>`
+          : `<button class="slot" onclick="alert('Slot trống (${time}) — sẽ gọi POST /bookings ở Tuần 2.')">Trống · Đặt</button>`;
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    });
+  </script>
+</body>
+</html>

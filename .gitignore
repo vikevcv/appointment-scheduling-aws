@@ -1,0 +1,28 @@
+# AWS credentials & keys (NEVER commit)
+.env
+.env.*
+*.pem
+*.ppk
+credentials
+*creds*.json
+*secret*.json
+aws_credentials*
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Python / Node / Build artifacts
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+dist/
+build/
+.aws-sam/
+*.zip
+*.log
