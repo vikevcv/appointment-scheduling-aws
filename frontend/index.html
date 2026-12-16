@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Appointment Scheduling — Weekly Calendar UI (Phase 1)</title>
+  <title>Appointment Scheduling — Weekly Calendar UI</title>
   <style>
     :root {
       --bg: #f6f8fb;
@@ -25,28 +25,36 @@
     header h1 { margin: 0; font-size: 18px; }
     header .meta { font-size: 13px; color: #cbd5e1; }
     main { max-width: 1120px; margin: 24px auto; padding: 0 18px; }
+    .api-bar {
+      background: #fff; border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      margin-bottom: 14px; font-size: 13px;
+    }
+    .api-bar input { flex: 1; min-width: 280px; }
     .toolbar {
       background: var(--card); border: 1px solid var(--border); border-radius: 10px;
       padding: 14px 18px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .toolbar .group { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     select, input, button {
       padding: 8px 12px; border-radius: 7px; border: 1px solid var(--border); font-size: 14px;
     }
     button.primary { background: var(--accent); color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button.danger { background: #dc2626; color: #fff; border: none; cursor: pointer; font-weight: 600; }
     button.secondary { background: #fff; color: var(--ink); cursor: pointer; }
-    .banner {
-      background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
-      padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 16px;
+    .status {
+      padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 14px; display: none;
     }
+    .status.ok { display: block; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+    .status.err { display: block; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
     .grid-wrap {
       background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow-x: auto;
     }
     table { width: 100%; border-collapse: collapse; min-width: 780px; }
     th, td { border: 1px solid var(--border); padding: 10px; text-align: center; font-size: 13px; }
     th { background: #f8fafc; font-weight: 600; }
-    td.time-col { font-weight: 600; color: var(--muted); background: #f8fafc; width: 110px; }
+    td.time-col { font-weight: 600; color: var(--muted); background: #f8fafc; width: 115px; }
     .slot {
       display: block; width: 100%; padding: 8px 6px; border-radius: 6px;
       border: 1px dashed var(--border); background: #fff; color: var(--accent); cursor: pointer;
@@ -55,6 +63,18 @@
     .slot.booked {
       background: var(--booked); color: var(--booked-ink); border: 1px solid #fca5a5; font-weight: 600;
     }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 12px; width: 100%; max-width: 440px; padding: 20px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.18);
+    }
+    .modal h2 { margin: 0 0 12px; font-size: 17px; }
+    .field { margin-bottom: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
     footer { text-align: center; color: var(--muted); font-size: 12px; margin: 24px 0 36px; }
   </style>
 </head>
@@ -68,66 +88,218 @@
   </header>
 
   <main>
-    <div class="banner">
-      <strong>Trạng thái Tuần 1 (Foundation):</strong> Giao diện khung Weekly Calendar đã triển khai trên Amazon S3 Static Website Hosting. Các API đặt lịch (<code>POST /bookings</code>), hủy lịch (<code>DELETE /bookings/{id}</code>) và xuất lịch (<code>GET /calendar.ics</code>) sẽ được kết nối với API Gateway + Lambda ở Tuần 2.
+    <div class="api-bar">
+      <strong>API Gateway URL:</strong>
+      <input id="apiUrlInput" type="text" placeholder="https://<api-id>.execute-api.us-east-1.amazonaws.com/prod" />
+      <button class="primary" onclick="saveApiAndLoad()">Kết nối &amp; Tải lịch</button>
     </div>
+
+    <div id="statusBox" class="status"></div>
 
     <div class="toolbar">
       <div class="group">
         <label for="resourceSelect"><strong>Tài nguyên:</strong></label>
-        <select id="resourceSelect">
+        <select id="resourceSelect" onchange="loadWeek()">
           <option value="ROOM-A101">Phòng họp A101 (ROOM-A101)</option>
           <option value="ROOM-B204">Phòng Lab B204 (ROOM-B204)</option>
           <option value="CONSULT-01">Lịch tư vấn GVHD (CONSULT-01)</option>
         </select>
-        <label for="weekInput"><strong>Tuần bắt đầu:</strong></label>
-        <input type="date" id="weekInput" value="2026-12-14" />
+        <label for="weekInput"><strong>Tuần bắt đầu (Thứ 2):</strong></label>
+        <input type="date" id="weekInput" value="2026-12-14" onchange="loadWeek()" />
       </div>
       <div class="group">
-        <button class="secondary" onclick="alert('Endpoint GET /calendar.ics sẽ kết nối ở Tuần 2.')">Xuất iCal (.ics)</button>
-        <button class="primary" onclick="alert('Form POST /bookings sẽ kết nối API Gateway ở Tuần 2.')">+ Đặt lịch mới</button>
+        <button class="secondary" onclick="exportIcs()">Xuất iCal (.ics)</button>
+        <button class="primary" onclick="openBookModal('', '')">+ Đặt lịch mới</button>
       </div>
     </div>
 
     <div class="grid-wrap">
       <table>
         <thead>
-          <tr>
-            <th>Khung giờ</th>
-            <th>Thứ 2 (14/12)</th>
-            <th>Thứ 3 (15/12)</th>
-            <th>Thứ 4 (16/12)</th>
-            <th>Thứ 5 (17/12)</th>
-            <th>Thứ 6 (18/12)</th>
-          </tr>
+          <tr id="headerRow"><th>Khung giờ</th></tr>
         </thead>
         <tbody id="calendarBody"></tbody>
       </table>
     </div>
   </main>
 
+  <!-- Booking Modal -->
+  <div id="bookModal" class="modal-bg">
+    <div class="modal">
+      <h2>Đặt lịch hẹn mới</h2>
+      <div class="field"><label>Ngày (YYYY-MM-DD)</label><input id="fDate" type="date" /></div>
+      <div class="field">
+        <label>Khung giờ</label>
+        <select id="fSlot">
+          <option value="08:00|09:00">08:00 - 09:00</option>
+          <option value="09:00|10:00">09:00 - 10:00</option>
+          <option value="10:00|11:00">10:00 - 11:00</option>
+          <option value="13:00|14:00">13:00 - 14:00</option>
+          <option value="14:00|15:00">14:00 - 15:00</option>
+          <option value="15:00|16:00">15:00 - 16:00</option>
+        </select>
+      </div>
+      <div class="field"><label>Tiêu đề cuộc hẹn</label><input id="fTitle" type="text" placeholder="Họp nhóm đồ án Cloud" /></div>
+      <div class="field"><label>Họ tên người đặt</label><input id="fUser" type="text" placeholder="SV 24110240" /></div>
+      <div class="field"><label>Email nhận thông báo SNS</label><input id="fEmail" type="email" placeholder="24110240@student.hcmute.edu.vn" /></div>
+      <div class="modal-actions">
+        <button class="secondary" onclick="closeModal()">Hủy</button>
+        <button class="primary" onclick="submitBooking()">Xác nhận đặt lịch</button>
+      </div>
+    </div>
+  </div>
+
   <footer>
     HCMUTE · Cloud Computing HK1 2026–2027 · Hosted on Amazon S3 (Tag: Project=AppointmentScheduling)
   </footer>
 
   <script>
-    const slots = ["08:00 - 09:00", "09:00 - 10:00", "10:00 - 11:00", "13:00 - 14:00", "14:00 - 15:00", "15:00 - 16:00"];
-    const sampleBooked = { "1-1": "Họp nhóm Cloud (SV 24110240)", "3-3": "Tư vấn đồ án (SV 24110342)" };
-    const tbody = document.getElementById("calendarBody");
-    slots.forEach((time, r) => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `<td class="time-col">${time}</td>`;
-      for (let d = 0; d < 5; d++) {
-        const key = `${r}-${d}`;
-        const booked = sampleBooked[key];
-        const td = document.createElement("td");
-        td.innerHTML = booked
-          ? `<span class="slot booked">${booked}</span>`
-          : `<button class="slot" onclick="alert('Slot trống (${time}) — sẽ gọi POST /bookings ở Tuần 2.')">Trống · Đặt</button>`;
-        tr.appendChild(td);
+    const SLOTS = [
+      ["08:00", "09:00"], ["09:00", "10:00"], ["10:00", "11:00"],
+      ["13:00", "14:00"], ["14:00", "15:00"], ["15:00", "16:00"]
+    ];
+    const DAY_LABELS = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6"];
+    const DEFAULT_API_URL = localStorage.getItem("APPOINTMENT_API_URL") || "";
+    document.getElementById("apiUrlInput").value = DEFAULT_API_URL;
+
+    function getApiBase() {
+      return document.getElementById("apiUrlInput").value.trim().replace(/\/+$/, "");
+    }
+    function showStatus(msg, isErr = false) {
+      const box = document.getElementById("statusBox");
+      box.className = "status " + (isErr ? "err" : "ok");
+      box.textContent = msg;
+    }
+    function getWeekDates(weekStart) {
+      const base = new Date(weekStart + "T00:00:00");
+      return DAY_LABELS.map((label, i) => {
+        const d = new Date(base);
+        d.setDate(base.getDate() + i);
+        const iso = d.toISOString().slice(0, 10);
+        return { label, iso, short: `${iso.slice(8,10)}/${iso.slice(5,7)}` };
+      });
+    }
+    function saveApiAndLoad() {
+      localStorage.setItem("APPOINTMENT_API_URL", getApiBase());
+      loadWeek();
+    }
+    function renderGrid(days, items) {
+      const hRow = document.getElementById("headerRow");
+      hRow.innerHTML = "<th>Khung giờ</th>" + days.map(d => `<th>${d.label} (${d.short})</th>`).join("");
+      const lookup = {};
+      items.forEach(it => { lookup[`${it.date}|${it.startTime}`] = it; });
+
+      const tbody = document.getElementById("calendarBody");
+      tbody.innerHTML = "";
+      SLOTS.forEach(([s, e]) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td class="time-col">${s} - ${e}</td>`;
+        days.forEach(d => {
+          const td = document.createElement("td");
+          const item = lookup[`${d.iso}|${s}`];
+          if (item) {
+            const btn = document.createElement("button");
+            btn.className = "slot booked";
+            btn.textContent = `${item.title} (${item.userName})`;
+            btn.title = `Mã: ${item.bookingId} — Bấm để hủy lịch`;
+            btn.onclick = () => cancelBooking(item);
+            td.appendChild(btn);
+          } else {
+            const btn = document.createElement("button");
+            btn.className = "slot";
+            btn.textContent = "Trống · Đặt";
+            btn.onclick = () => openBookModal(d.iso, `${s}|${e}`);
+            td.appendChild(btn);
+          }
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+    async function loadWeek() {
+      const weekStart = document.getElementById("weekInput").value;
+      const resourceId = document.getElementById("resourceSelect").value;
+      const days = getWeekDates(weekStart);
+      const api = getApiBase();
+      if (!api) {
+        renderGrid(days, []);
+        showStatus("Nhập API Gateway URL ở ô trên rồi bấm 'Kết nối & Tải lịch' để gọi API thật.");
+        return;
       }
-      tbody.appendChild(tr);
-    });
+      try {
+        const res = await fetch(`${api}/bookings?resourceId=${encodeURIComponent(resourceId)}&weekStart=${encodeURIComponent(weekStart)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+        renderGrid(days, data.items || []);
+        showStatus(`Đã tải ${(data.items || []).length} lịch hẹn cho ${resourceId} (tuần ${data.weekStart} → ${data.weekEnd}).`);
+      } catch (err) {
+        renderGrid(days, []);
+        showStatus("Lỗi tải lịch: " + err.message, true);
+      }
+    }
+    function openBookModal(dateStr, slotVal) {
+      document.getElementById("fDate").value = dateStr || document.getElementById("weekInput").value;
+      if (slotVal) document.getElementById("fSlot").value = slotVal;
+      document.getElementById("bookModal").classList.add("open");
+    }
+    function closeModal() {
+      document.getElementById("bookModal").classList.remove("open");
+    }
+    async function submitBooking() {
+      const api = getApiBase();
+      if (!api) return showStatus("Vui lòng nhập API Gateway URL trước.", true);
+      const sel = document.getElementById("resourceSelect");
+      const [startTime, endTime] = document.getElementById("fSlot").value.split("|");
+      const payload = {
+        resourceId: sel.value,
+        resourceName: sel.options[sel.selectedIndex].text,
+        date: document.getElementById("fDate").value,
+        startTime, endTime,
+        title: document.getElementById("fTitle").value.trim(),
+        userName: document.getElementById("fUser").value.trim(),
+        userEmail: document.getElementById("fEmail").value.trim(),
+        reminderMinutesBefore: 15
+      };
+      try {
+        const res = await fetch(`${api}/bookings`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.status === 409) {
+          showStatus(`409 Conflict: ${data.message}`, true);
+          closeModal();
+          return;
+        }
+        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+        showStatus(`201 Created: ${data.message} (Mã: ${data.booking.bookingId}, Nhắc lịch: ${data.booking.reminder}).`);
+        closeModal();
+        loadWeek();
+      } catch (err) {
+        showStatus("Lỗi đặt lịch: " + err.message, true);
+      }
+    }
+    async function cancelBooking(item) {
+      if (!confirm(`Hủy lịch "${item.title}" (${item.bookingId})?`)) return;
+      const api = getApiBase();
+      try {
+        const res = await fetch(`${api}/bookings/${encodeURIComponent(item.bookingId)}`, { method: "DELETE" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+        showStatus(`200 OK: ${data.message} (${item.bookingId}).`);
+        loadWeek();
+      } catch (err) {
+        showStatus("Lỗi hủy lịch: " + err.message, true);
+      }
+    }
+    function exportIcs() {
+      const api = getApiBase();
+      if (!api) return showStatus("Vui lòng nhập API Gateway URL trước.", true);
+      const resourceId = document.getElementById("resourceSelect").value;
+      window.open(`${api}/calendar.ics?resourceId=${encodeURIComponent(resourceId)}`, "_blank");
+    }
+    loadWeek();
   </script>
 </body>
 </html>
