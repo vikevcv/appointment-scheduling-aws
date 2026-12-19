@@ -7,6 +7,7 @@ from botocore.exceptions import ClientError
 TABLE_NAME = os.environ.get("TABLE_NAME", "Appointments")
 SNS_TOPIC_ARN = os.environ.get("SNS_TOPIC_ARN", "")
 SCHEDULER_GROUP = os.environ.get("SCHEDULER_GROUP", "default")
+ALLOWED_ORIGIN = os.environ.get("ALLOWED_ORIGIN", "*")
 
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(TABLE_NAME)
@@ -15,7 +16,7 @@ scheduler = boto3.client("scheduler")
 
 CORS_HEADERS = {
     "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
 }

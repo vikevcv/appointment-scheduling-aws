@@ -1,0 +1,597 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Unified Full-Stack CloudFormation Template (Week 3) for Topic #730:
+  Appointment Scheduling with Conflict Detection and iCal Export.
+  Rebuilds the entire system in 1 stack: S3 Static Website, DynamoDB (Conditional Write + 2 GSIs),
+  SNS, SSM Parameter Store, 4 Python 3.12 Lambdas (strict CORS, LabRole), HTTP API Gateway (strict CORS),
+  CloudWatch Log Groups (14-day retention), 3 CloudWatch Alarms, and CloudWatch Dashboard.
+  100% AWS Learner Lab compliant: us-east-1/us-west-2 only, ZERO IAM Role/User creation.
+
+Parameters:
+  ProjectTag:
+    Type: String
+    Default: AppointmentScheduling
+  OwnerTag:
+    Type: String
+    Default: 24110342-24110240
+  EnvironmentTag:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+  ArtifactS3Bucket:
+    Type: String
+    Description: Existing S3 bucket containing lambda/*.zip packages (e.g. appointment-artifacts-<AccountId>-us-east-1)
+  LabRoleArn:
+    Type: String
+    Description: Existing Learner Lab LabRole ARN (arn:aws:iam::<AccountId>:role/LabRole)
+
+Resources:
+  # ============================================================================
+  # 1. Amazon S3 — Weekly Calendar UI (Static Website Hosting + SSE-S3)
+  # ============================================================================
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "appointment-ui-${AWS::AccountId}-${AWS::Region}"
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        BlockPublicPolicy: false
+        IgnorePublicAcls: false
+        RestrictPublicBuckets: false
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PublicReadForStaticWebsite
+            Effect: Allow
+            Principal: "*"
+            Action: "s3:GetObject"
+            Resource: !Sub "${FrontendBucket.Arn}/*"
+
+  # ============================================================================
+  # 2. Amazon DynamoDB — Appointments Table (On-Demand, SSE, 2 GSIs)
+  # ============================================================================
+  AppointmentsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: Appointments
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: bookingId
+          AttributeType: S
+        - AttributeName: userEmail
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: bookingId-index
+          KeySchema:
+            - AttributeName: bookingId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+        - IndexName: userEmail-index
+          KeySchema:
+            - AttributeName: userEmail
+              KeyType: HASH
+            - AttributeName: SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  # ============================================================================
+  # 3. Amazon SNS — Notifications & CloudWatch Alarms Topic
+  # ============================================================================
+  AppointmentRemindersTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: AppointmentReminders
+      DisplayName: AppointmentReminders
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  # ============================================================================
+  # 4. AWS SSM Parameter Store — Centralized Config (No Hard-coded Endpoints)
+  # ============================================================================
+  AllowedOriginParam:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /appointment-scheduling/config/allowed-origin
+      Type: String
+      Value: !Sub "http://appointment-ui-${AWS::AccountId}-${AWS::Region}.s3-website-${AWS::Region}.amazonaws.com"
+      Description: Strict CORS origin pointing to the S3 Static Website URL
+      Tags:
+        Project: !Ref ProjectTag
+        Owner: !Ref OwnerTag
+        Environment: !Ref EnvironmentTag
+
+  SnsTopicArnParam:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /appointment-scheduling/config/sns-topic-arn
+      Type: String
+      Value: !Ref AppointmentRemindersTopic
+      Description: SNS Topic ARN for Appointment Reminders and CloudWatch Alarms
+      Tags:
+        Project: !Ref ProjectTag
+        Owner: !Ref OwnerTag
+        Environment: !Ref EnvironmentTag
+
+  # ============================================================================
+  # 5. AWS Lambda — 4 Functions (Python 3.12, LabRole, Strict CORS)
+  # ============================================================================
+  CreateBookingFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: appointment-create-booking
+      Runtime: python3.12
+      Handler: lambda_function.lambda_handler
+      Role: !Ref LabRoleArn
+      Timeout: 15
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref ArtifactS3Bucket
+        S3Key: lambda/create_booking.zip
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref AppointmentsTable
+          SNS_TOPIC_ARN: !Ref AppointmentRemindersTopic
+          LAB_ROLE_ARN: !Ref LabRoleArn
+          SCHEDULER_GROUP: default
+          ALLOWED_ORIGIN: !Sub "http://appointment-ui-${AWS::AccountId}-${AWS::Region}.s3-website-${AWS::Region}.amazonaws.com"
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  ListBookingsFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: appointment-list-bookings
+      Runtime: python3.12
+      Handler: lambda_function.lambda_handler
+      Role: !Ref LabRoleArn
+      Timeout: 10
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref ArtifactS3Bucket
+        S3Key: lambda/list_bookings.zip
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref AppointmentsTable
+          ALLOWED_ORIGIN: !Sub "http://appointment-ui-${AWS::AccountId}-${AWS::Region}.s3-website-${AWS::Region}.amazonaws.com"
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  CancelBookingFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: appointment-cancel-booking
+      Runtime: python3.12
+      Handler: lambda_function.lambda_handler
+      Role: !Ref LabRoleArn
+      Timeout: 15
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref ArtifactS3Bucket
+        S3Key: lambda/cancel_booking.zip
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref AppointmentsTable
+          SNS_TOPIC_ARN: !Ref AppointmentRemindersTopic
+          SCHEDULER_GROUP: default
+          ALLOWED_ORIGIN: !Sub "http://appointment-ui-${AWS::AccountId}-${AWS::Region}.s3-website-${AWS::Region}.amazonaws.com"
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  ExportIcalFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: appointment-export-ical
+      Runtime: python3.12
+      Handler: lambda_function.lambda_handler
+      Role: !Ref LabRoleArn
+      Timeout: 10
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref ArtifactS3Bucket
+        S3Key: lambda/export_ical.zip
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref AppointmentsTable
+          ALLOWED_ORIGIN: !Sub "http://appointment-ui-${AWS::AccountId}-${AWS::Region}.s3-website-${AWS::Region}.amazonaws.com"
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  # ============================================================================
+  # 6. Amazon API Gateway — HTTP API with STRICT S3 Origin CORS + Throttling
+  # ============================================================================
+  AppointmentHttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: AppointmentSchedulingAPI
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins:
+          - !Sub "http://appointment-ui-${AWS::AccountId}-${AWS::Region}.s3-website-${AWS::Region}.amazonaws.com"
+        AllowMethods:
+          - GET
+          - POST
+          - DELETE
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+        MaxAge: 3600
+      Tags:
+        Project: !Ref ProjectTag
+        Owner: !Ref OwnerTag
+        Environment: !Ref EnvironmentTag
+
+  ProdStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref AppointmentHttpApi
+      StageName: prod
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 10
+      Tags:
+        Project: !Ref ProjectTag
+        Owner: !Ref OwnerTag
+        Environment: !Ref EnvironmentTag
+
+  CreateBookingIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref AppointmentHttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt CreateBookingFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  ListBookingsIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref AppointmentHttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ListBookingsFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  CancelBookingIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref AppointmentHttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt CancelBookingFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  ExportIcalIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref AppointmentHttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ExportIcalFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  CreateBookingRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref AppointmentHttpApi
+      RouteKey: "POST /bookings"
+      Target: !Sub "integrations/${CreateBookingIntegration}"
+
+  ListBookingsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref AppointmentHttpApi
+      RouteKey: "GET /bookings"
+      Target: !Sub "integrations/${ListBookingsIntegration}"
+
+  CancelBookingRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref AppointmentHttpApi
+      RouteKey: "DELETE /bookings/{bookingId}"
+      Target: !Sub "integrations/${CancelBookingIntegration}"
+
+  ExportIcalRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref AppointmentHttpApi
+      RouteKey: "GET /calendar.ics"
+      Target: !Sub "integrations/${ExportIcalIntegration}"
+
+  CreateBookingPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref CreateBookingFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AppointmentHttpApi}/*/*/bookings"
+
+  ListBookingsPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ListBookingsFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AppointmentHttpApi}/*/*/bookings"
+
+  CancelBookingPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref CancelBookingFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AppointmentHttpApi}/*/*/bookings/*"
+
+  ExportIcalPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ExportIcalFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AppointmentHttpApi}/*/*/calendar.ics"
+
+  # ============================================================================
+  # 7. Amazon CloudWatch — Log Groups (14-day retention), 3 Alarms & Dashboard
+  # ============================================================================
+  CreateBookingLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/appointment-create-booking
+      RetentionInDays: 14
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ListBookingsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/appointment-list-bookings
+      RetentionInDays: 14
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  CancelBookingLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/appointment-cancel-booking
+      RetentionInDays: 14
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  ExportIcalLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/appointment-export-ical
+      RetentionInDays: 14
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+
+  LambdaErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: Appointment-Lambda-Errors-Alarm
+      AlarmDescription: Alert when appointment-create-booking records >= 1 error in 5 minutes
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref CreateBookingFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AppointmentRemindersTopic
+
+  LambdaThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: Appointment-Lambda-Throttles-Alarm
+      AlarmDescription: Alert when Lambda throttling occurs (Learner Lab <= 10 concurrent limit)
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref CreateBookingFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AppointmentRemindersTopic
+
+  Api5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: Appointment-API-5XX-Alarm
+      AlarmDescription: Alert when AppointmentSchedulingAPI returns >= 1 5XX error in 5 minutes
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions:
+        - Name: ApiId
+          Value: !Ref AppointmentHttpApi
+        - Name: Stage
+          Value: prod
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AppointmentRemindersTopic
+
+  OperationsDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: AppointmentScheduling-Ops
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {
+              "type": "metric",
+              "x": 0, "y": 0, "width": 12, "height": 6,
+              "properties": {
+                "title": "API Gateway Requests, 4xx (Conflicts) & 5xx",
+                "region": "${AWS::Region}",
+                "stat": "Sum",
+                "period": 300,
+                "metrics": [
+                  ["AWS/ApiGateway", "Count", "ApiId", "${AppointmentHttpApi}", "Stage", "prod"],
+                  [".", "4xx", ".", ".", ".", "."],
+                  [".", "5xx", ".", ".", ".", "."]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12, "y": 0, "width": 12, "height": 6,
+              "properties": {
+                "title": "API Gateway Latency (Average & p95)",
+                "region": "${AWS::Region}",
+                "period": 300,
+                "metrics": [
+                  ["AWS/ApiGateway", "Latency", "ApiId", "${AppointmentHttpApi}", "Stage", "prod", {"stat": "Average"}],
+                  ["AWS/ApiGateway", "Latency", "ApiId", "${AppointmentHttpApi}", "Stage", "prod", {"stat": "p95"}]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 0, "y": 6, "width": 12, "height": 6,
+              "properties": {
+                "title": "Lambda Invocations (4 Functions)",
+                "region": "${AWS::Region}",
+                "stat": "Sum",
+                "period": 300,
+                "metrics": [
+                  ["AWS/Lambda", "Invocations", "FunctionName", "appointment-create-booking"],
+                  [".", "Invocations", ".", "appointment-list-bookings"],
+                  [".", "Invocations", ".", "appointment-cancel-booking"],
+                  [".", "Invocations", ".", "appointment-export-ical"]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 12, "y": 6, "width": 12, "height": 6,
+              "properties": {
+                "title": "Lambda Errors, Throttles & Avg Duration (ms)",
+                "region": "${AWS::Region}",
+                "period": 300,
+                "metrics": [
+                  ["AWS/Lambda", "Errors", "FunctionName", "appointment-create-booking", {"stat": "Sum"}],
+                  [".", "Throttles", ".", "appointment-create-booking", {"stat": "Sum"}],
+                  [".", "Duration", ".", "appointment-create-booking", {"stat": "Average"}],
+                  [".", "Duration", ".", "appointment-export-ical", {"stat": "Average"}]
+                ]
+              }
+            },
+            {
+              "type": "metric",
+              "x": 0, "y": 12, "width": 24, "height": 6,
+              "properties": {
+                "title": "DynamoDB Appointments — Read/Write Capacity & Latency",
+                "region": "${AWS::Region}",
+                "period": 300,
+                "metrics": [
+                  ["AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "Appointments", {"stat": "Sum"}],
+                  [".", "ConsumedWriteCapacityUnits", ".", "Appointments", {"stat": "Sum"}],
+                  [".", "SuccessfulRequestLatency", ".", "Appointments", "Operation", "PutItem", {"stat": "Average"}]
+                ]
+              }
+            }
+          ]
+        }
+
+Outputs:
+  ApiBaseUrl:
+    Description: Base URL of AppointmentSchedulingAPI (prod stage)
+    Value: !Sub "https://${AppointmentHttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod"
+  ApiId:
+    Value: !Ref AppointmentHttpApi
+  FrontendBucketName:
+    Value: !Ref FrontendBucket
+  FrontendWebsiteURL:
+    Value: !Sub "http://appointment-ui-${AWS::AccountId}-${AWS::Region}.s3-website-${AWS::Region}.amazonaws.com"
+  AppointmentsTableName:
+    Value: !Ref AppointmentsTable
+  AppointmentRemindersTopicArn:
+    Value: !Ref AppointmentRemindersTopic
+  CloudWatchDashboardName:
+    Value: !Ref OperationsDashboard
