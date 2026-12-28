@@ -159,7 +159,8 @@
       ["13:00", "14:00"], ["14:00", "15:00"], ["15:00", "16:00"]
     ];
     const DAY_LABELS = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6"];
-    const DEFAULT_API_URL = localStorage.getItem("APPOINTMENT_API_URL") || "";
+    const BUILTIN_API_URL = "";
+    const DEFAULT_API_URL = localStorage.getItem("APPOINTMENT_API_URL") || BUILTIN_API_URL;
     document.getElementById("apiUrlInput").value = DEFAULT_API_URL;
 
     function getApiBase() {

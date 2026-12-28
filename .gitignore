@@ -26,3 +26,6 @@ build/
 .aws-sam/
 *.zip
 *.log
+!evidence/
+!evidence/**
+!evidence/**/*.log
