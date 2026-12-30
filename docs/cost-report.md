@@ -40,8 +40,8 @@ Trong suốt 4 tuần triển khai, kiểm thử E2E (Tuần 3) và kiểm thử
 
 | Hạng mục theo dõi | Account `0841-6950-8748` (`24110240`) | Account `6546-5425-7336` (`24110342`) | Minh chứng trong `evidence/w4/` |
 | :--- | :---: | :---: | :--- |
-| **Ngân sách AWS Learner Lab ($50 credit)** | **`$0.93`** / `$50.00` | `<DIEN_USED_342>` / `$50.00` | Ảnh chụp Cost Explorer & `cost-audit-*.log` |
-| **Cost Explorer (Group by Service)** | **`$0.9283`** *(6 dịch vụ Serverless cốt lõi cộng lại `< $0.0004`: `Lambda $0.00`, `API GW $0.000039`, `DynamoDB $0.000018`, `S3 $0.000325`, `SNS $0.00`; còn `CloudWatch $0.9278` do Dashboard prorated 9 ngày)* | `<DIEN_CE_342>` | `cost-by-service-24110240.png`, `cost-by-service-24110342.png`, `cost-audit-*.log` |
+| **Ngân sách AWS Learner Lab ($50 credit)** | **`$0.93`** / `$50.00` | `$0.90` / `$50.00` | Ảnh chụp Cost Explorer & `cost-audit-*.log` |
+| **Cost Explorer (Group by Service)** | **`$0.9283`** *(6 dịch vụ Serverless cốt lõi cộng lại `< $0.0004`: `Lambda $0.00`, `API GW $0.000039`, `DynamoDB $0.000018`, `S3 $0.000325`, `SNS $0.00`; còn `CloudWatch $0.9278` do Dashboard prorated 9 ngày)* | `**`$0.8616`** *(6 dịch vụ Serverless cốt lõi cộng lại `< $0.0004`: `Lambda $0.00`, `API GW $0.000056`, `DynamoDB $0.000051`, `S3 $0.000228`, `SNS $0.00`; còn `CloudWatch $0.8612` do Dashboard prorated)*` | `cost-by-service-24110240.png`, `cost-by-service-24110342.png`, `cost-audit-*.log` |
 | **Cost Explorer (Group by Tag `Project`)** | **19/19 tài nguyên** gắn đủ tag `Project=AppointmentScheduling` *(Cost Explorer hiện `Project$ = $0.9283` do `voclabs` chưa bật Cost Allocation Tags → xác minh trực tiếp qua AWS Resource Groups)* | Đã gắn tag đồng bộ 100% qua IaC | `cost-by-tag-24110240.png`, `cost-audit-*.log` |
 
 *(Ghi chú thực tế môi trường AWS Academy Learner Lab: role `voclabs` đôi khi giới hạn quyền kích hoạt Cost Allocation Tags trong Billing Console hoặc trễ 24h cập nhật dữ liệu Cost Explorer; nhóm ghi lại đầy đủ cả ảnh chụp Console thực tế lẫn raw log `evidence/w4/cost-audit-<AccountId>.log` xuất từ `scripts/collect_cost_w4.py` để đối chiếu minh bạch.)*

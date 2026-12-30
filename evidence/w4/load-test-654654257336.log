@@ -1,0 +1,57 @@
+==============================================================================
+WEEK 4 LOAD, CONTENTION & RESILIENCE TEST SUITE — TOPIC #730
+==============================================================================
+Timestamp (Local) : 2026-12-30 09:40:35 +0000
+Timestamp (UTC)   : 2026-12-30T09:40:35Z
+AWS Account ID    : 654654257336
+Caller Identity   : arn:aws:sts::654654257336:assumed-role/voclabs/user5734914=24110342@student.hcmute.edu.vn
+AWS Region        : us-east-1
+API Base URL      : https://bw6jllb29h.execute-api.us-east-1.amazonaws.com/prod
+Frontend S3 URL   : http://appointment-ui-654654257336-us-east-1.s3-website-us-east-1.amazonaws.com
+Host / Python     : Linux 6.1.193-244.422.amzn2023.x86_64 | Python 3.13.18
+Learner Lab Limit : Max 8 concurrent workers (strictly <= 10 Lambda concurrency)
+------------------------------------------------------------------------------
+
+[SCENARIO 1] Baseline Sequential Latency & Cold-vs-Warm Measurement (16 requests)
+  S1.0 S3 Static Website GET -> HTTP 200 (40.7 ms)
+  S1.1 POST /bookings First Call (Cold/Init) : 295.3 ms
+  S1.2 POST /bookings Warm Calls Avg (n=4)   : 94.5 ms
+  -> SCENARIO 1 PASSED (16/16 sequential CRUD + .ics checks OK)
+
+[SCENARIO 2] High-Contention Atomic Conflict Test (8 concurrent workers x 3 rounds = 24 requests)
+  Round 1 (8 threads -> 08:00-09:00): status=[201, 409, 409, 409, 409, 409, 409, 409] | winner=bk-eaf29b8f | wall=231 ms
+  Round 2 (8 threads -> 09:00-10:00): status=[201, 409, 409, 409, 409, 409, 409, 409] | winner=bk-af291fdd | wall=354 ms
+  Round 3 (8 threads -> 10:00-11:00): status=[201, 409, 409, 409, 409, 409, 409, 409] | winner=bk-42fb73a1 | wall=123 ms
+  -> SCENARIO 2 PASSED (3/3 rounds = 3 HTTP 201 + 21 HTTP 409, ZERO double-bookings, ZERO 5xx)
+
+[SCENARIO 3] Sustained Mixed Workload within Learner Lab Limit (concurrency=6, 32 requests)
+  Completed 32 mixed operations in 5.50 s -> Throughput = 5.82 req/s | 5xx Errors = 0
+  -> SCENARIO 3 PASSED (32/32 mixed requests succeeded, 0 throttling errors, 0 5xx)
+
+[SCENARIO 4] Edge-Case Validation, Strict CORS & Post-Test AWS State Verification
+  S4.1 Malformed JSON payload           -> HTTP 400 (expected 400)
+  S4.2 Missing required fields          -> HTTP 400 (expected 400)
+  S4.3 Invalid time (15:00 >= 14:00)    -> HTTP 400 (expected 400)
+  S4.4 DELETE non-existent bookingId    -> HTTP 404 (expected 404)
+  S4.5 Strict CORS Trusted / Untrusted  -> ACAO_ok='http://appointment-ui-654654257336-us-east-1.s3-website-us-east-1.amazonaws.com' | ACAO_untrusted=''
+  S4.6 CloudWatch Alarms Health (3/3)   -> {'Appointment-API-5XX-Alarm': 'OK', 'Appointment-Lambda-Errors-Alarm': 'OK', 'Appointment-Lambda-Throttles-Alarm': 'OK'}
+  -> SCENARIO 4 PASSED
+
+==============================================================================
+MEASURED LATENCY & THROUGHPUT SUMMARY (WEEK 4)
+==============================================================================
+Endpoint / Operation       | Count |     Min |     p50 |     Avg |     p95 |     Max
+------------------------------------------------------------------------------
+POST /bookings             |    39 |  68.4ms | 113.9ms | 154.4ms | 347.7ms | 368.8ms
+GET /bookings              |    11 |  44.8ms | 145.3ms | 247.4ms | 794.5ms | 794.5ms
+GET /calendar.ics          |     6 |  47.9ms |  60.4ms |  58.6ms |  62.7ms |  62.7ms
+DELETE /bookings/{id}      |    18 |  82.7ms | 106.1ms | 406.3ms | 1140.8ms | 1153.7ms
+------------------------------------------------------------------------------
+OVERALL TIMED REQUESTS     |    75 |  40.7ms | 109.1ms | 219.3ms | 1106.3ms | 1153.7ms
+==============================================================================
+Cold/First POST Latency : 295.3 ms vs Warm Avg POST Latency : 94.5 ms
+8-Way Contention Rounds : 3/3 atomic ([201, 409 x 7]), 0 double-bookings
+Sustained Throughput    : 5.82 req/s (32 mixed requests @ concurrency=6, 5xx=0)
+Raw Log Saved To        : evidence/w4/load-test-654654257336.log
+JSON Metrics Saved To   : evidence/w4/load-test-654654257336.json
+ALL WEEK-4 LOAD, CONTENTION & EDGE-CASE TESTS PASSED (100%)!

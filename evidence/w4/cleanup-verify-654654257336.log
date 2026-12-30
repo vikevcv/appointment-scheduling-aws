@@ -1,0 +1,21 @@
+==============================================================================
+WEEK 4 POST-CLEANUP ZERO-RESIDUE VERIFICATION — TOPIC #730
+==============================================================================
+Timestamp (Local) : 2026-12-30 10:40:31 +0000
+Timestamp (UTC)   : 2026-12-30T10:40:31Z
+AWS Account ID    : 654654257336
+Caller Identity   : arn:aws:sts::654654257336:assumed-role/voclabs/user5734914=24110342@student.hcmute.edu.vn
+AWS Region        : us-east-1
+------------------------------------------------------------------------------
+[1/8] CloudFormation stacks ('appointment-*') : 0 remaining -> []
+[2/8] S3 Buckets ('appointment-*')            : 0 remaining -> []
+[3/8] DynamoDB Tables ('Appointments')        : 0 remaining -> []
+[4/8] Lambda Functions ('appointment-*')      : 0 remaining -> []
+[5/8] HTTP APIs ('AppointmentSchedulingAPI')  : 0 remaining -> []
+[6/8] SNS Topics & EventBridge Schedules      : topics=[], schedules=[]
+[7/8] SSM Parameters ('/appointment-*')       : 0 remaining -> []
+[8/8] CloudWatch Alarms/Dashboards/LogGroups  : alarms=[], dashboards=[], logs=[]
+------------------------------------------------------------------------------
+CLEANUP VERIFICATION RESULT: PASS (0 project resources remaining, $0.00 idle cost)
+Raw Log Saved To: evidence/w4/cleanup-verify-654654257336.log
+==============================================================================
