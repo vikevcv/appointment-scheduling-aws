@@ -38,16 +38,22 @@ aws cloudformation deploy `
   --parameter-overrides "ProjectTag=$ProjectTag" "OwnerTag=$OwnerTag" "EnvironmentTag=$EnvTag" "ArtifactS3Bucket=$ArtifactBucket" "LabRoleArn=$LabRoleArn" `
   --tags "Project=$ProjectTag" "Owner=$OwnerTag" "Environment=$EnvTag"
 
-# 4. Upload Weekly Calendar UI to Frontend S3 bucket
+# 4. Inject ApiBaseUrl into a temp copy of Weekly Calendar UI & upload to Frontend S3 bucket
 $FrontendBucket = (aws cloudformation describe-stacks --region $Region --stack-name $StackName --query "Stacks[0].Outputs[?OutputKey=='FrontendBucketName'].OutputValue" --output text).Trim()
 $FrontendUrl = (aws cloudformation describe-stacks --region $Region --stack-name $StackName --query "Stacks[0].Outputs[?OutputKey=='FrontendWebsiteURL'].OutputValue" --output text).Trim()
 $ApiUrl = (aws cloudformation describe-stacks --region $Region --stack-name $StackName --query "Stacks[0].Outputs[?OutputKey=='ApiBaseUrl'].OutputValue" --output text).Trim()
 
-aws s3 cp (Join-Path $RootDir "frontend\index.html") "s3://$FrontendBucket/index.html" --content-type "text/html; charset=utf-8" --region $Region
+New-Item -ItemType Directory -Force -Path (Join-Path $RootDir "dist") | Out-Null
+$RenderedUi = Join-Path $RootDir "dist\index.html"
+$RawUi = Get-Content (Join-Path $RootDir "frontend\index.html") -Raw -Encoding UTF8
+$RawUi = $RawUi.Replace('const BUILTIN_API_URL = "";', "const BUILTIN_API_URL = `"$ApiUrl`";")
+[System.IO.File]::WriteAllText($RenderedUi, $RawUi, (New-Object System.Text.UTF8Encoding($false)))
+
+aws s3 cp $RenderedUi "s3://$FrontendBucket/index.html" --content-type "text/html; charset=utf-8" --region $Region
 
 Write-Host ""
 Write-Host "=== DEPLOY COMPLETE ==="
 Write-Host "FrontendWebsiteURL : $FrontendUrl"
 Write-Host "ApiBaseUrl         : $ApiUrl"
 Write-Host "CloudWatchDashboard: AppointmentScheduling-Ops"
-Write-Host "Next: python tests\test_e2e_w3.py `"$ApiUrl`" `"$FrontendUrl`""
+Write-Host "Next: python tests\test_load_w4.py"

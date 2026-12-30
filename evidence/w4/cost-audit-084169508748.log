@@ -1,0 +1,56 @@
+==============================================================================
+WEEK 4 COST EXPLORER & TAGGING COMPLIANCE AUDIT — TOPIC #730
+==============================================================================
+Timestamp (Local) : 2026-12-28 19:14:48 +0700
+AWS Account ID    : 084169508748
+Caller Identity   : arn:aws:sts::084169508748:assumed-role/voclabs/user5710903=24110240@student.hcmute.edu.vn
+Billing Window    : 2026-12-01 -> 2026-12-29
+Required Tags     : Project=AppointmentScheduling, Owner=24110342-24110240
+------------------------------------------------------------------------------
+
+[1/3] Auditing Deployed Resources with Tag Project=AppointmentScheduling ...
+  Found 21 tagged resources in us-east-1:
+    - arn:aws:apigateway:us-east-1::/apis/g4n594ise2 | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:apigateway:us-east-1::/apis/g4n594ise2/stages/prod | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:cloudformation:us-east-1:084169508748:stack/appointment-full-stack/f0790ae0-02b4-11f2-a345-0e926ef5c27b | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:cloudwatch::084169508748:dashboard/AppointmentScheduling-Ops | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:cloudwatch:us-east-1:084169508748:alarm:Appointment-API-5XX-Alarm | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:cloudwatch:us-east-1:084169508748:alarm:Appointment-Lambda-Errors-Alarm | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:cloudwatch:us-east-1:084169508748:alarm:Appointment-Lambda-Throttles-Alarm | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:dynamodb:us-east-1:084169508748:table/Appointments | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:lambda:us-east-1:084169508748:function:appointment-cancel-booking | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:lambda:us-east-1:084169508748:function:appointment-create-booking | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:lambda:us-east-1:084169508748:function:appointment-export-ical | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:lambda:us-east-1:084169508748:function:appointment-list-bookings | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:logs:us-east-1:084169508748:log-group:/aws/lambda/appointment-cancel-booking | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:logs:us-east-1:084169508748:log-group:/aws/lambda/appointment-create-booking | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:logs:us-east-1:084169508748:log-group:/aws/lambda/appointment-export-ical | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:logs:us-east-1:084169508748:log-group:/aws/lambda/appointment-list-bookings | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:s3:::appointment-artifacts-084169508748-us-east-1 | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:s3:::appointment-ui-084169508748-us-east-1 | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:sns:us-east-1:084169508748:AppointmentReminders | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:ssm:us-east-1:084169508748:parameter/appointment-scheduling/config/allowed-origin | Project=AppointmentScheduling | Owner=24110342-24110240
+    - arn:aws:ssm:us-east-1:084169508748:parameter/appointment-scheduling/config/sns-topic-arn | Project=AppointmentScheduling | Owner=24110342-24110240
+
+[2/3] Querying AWS Cost Explorer Grouped by SERVICE ...
+  Period 2026-12-01 -> 2026-12-29:
+    - AWS CloudFormation                              : $0.000000 USD
+    - AWS Key Management Service                      : $0.000060 USD
+    - AWS Lambda                                      : $0.000000 USD
+    - Amazon API Gateway                              : $0.000039 USD
+    - Amazon DynamoDB                                 : $0.000018 USD
+    - Amazon Simple Notification Service              : $0.000000 USD
+    - Amazon Simple Queue Service                     : $0.000000 USD
+    - Amazon Simple Storage Service                   : $0.000325 USD
+    - AmazonCloudWatch                                : $0.927836 USD
+    - CloudWatch Events                               : $0.000000 USD
+    - Tax                                             : $0.000000 USD
+  Total Unblended Cost (All Services) : $0.928278 USD
+
+[3/3] Querying AWS Cost Explorer Grouped by TAG (Project) ...
+  Period 2026-12-01 -> 2026-12-29:
+    - Project$                                        : $0.928278 USD
+
+------------------------------------------------------------------------------
+Raw Cost & Tag Audit Log Saved To: evidence\w4\cost-audit-084169508748.log
+==============================================================================

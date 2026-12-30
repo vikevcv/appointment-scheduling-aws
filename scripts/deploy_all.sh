@@ -45,7 +45,7 @@ aws cloudformation deploy \
     LabRoleArn="${LAB_ROLE_ARN}" \
   --tags Project="${PROJECT_TAG}" Owner="${OWNER_TAG}" Environment="${ENV_TAG}"
 
-# 4. Upload Weekly Calendar UI to Frontend S3 bucket
+# 4. Inject ApiBaseUrl into a temp copy of Weekly Calendar UI & upload to Frontend S3 bucket
 FRONTEND_BUCKET="$(aws cloudformation describe-stacks --region "${REGION}" --stack-name "${STACK_NAME}" \
   --query "Stacks[0].Outputs[?OutputKey=='FrontendBucketName'].OutputValue" --output text)"
 FRONTEND_URL="$(aws cloudformation describe-stacks --region "${REGION}" --stack-name "${STACK_NAME}" \
@@ -53,7 +53,14 @@ FRONTEND_URL="$(aws cloudformation describe-stacks --region "${REGION}" --stack-
 API_URL="$(aws cloudformation describe-stacks --region "${REGION}" --stack-name "${STACK_NAME}" \
   --query "Stacks[0].Outputs[?OutputKey=='ApiBaseUrl'].OutputValue" --output text)"
 
-aws s3 cp "${ROOT_DIR}/frontend/index.html" "s3://${FRONTEND_BUCKET}/index.html" \
+python3 -c '
+import pathlib, sys
+src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+dst = pathlib.Path(sys.argv[2])
+dst.write_text(src.replace("const BUILTIN_API_URL = \"\";", f"const BUILTIN_API_URL = \"{sys.argv[3]}\";"), encoding="utf-8")
+' "${ROOT_DIR}/frontend/index.html" "${ROOT_DIR}/dist/index.html" "${API_URL}"
+
+aws s3 cp "${ROOT_DIR}/dist/index.html" "s3://${FRONTEND_BUCKET}/index.html" \
   --content-type "text/html; charset=utf-8" --region "${REGION}"
 
 echo ""
@@ -61,4 +68,4 @@ echo "=== DEPLOY COMPLETE ==="
 echo "FrontendWebsiteURL : ${FRONTEND_URL}"
 echo "ApiBaseUrl         : ${API_URL}"
 echo "CloudWatchDashboard: AppointmentScheduling-Ops"
-echo "Next: python3 tests/test_e2e_w3.py \"${API_URL}\" \"${FRONTEND_URL}\""
+echo "Next: python3 tests/test_load_w4.py"
